@@ -302,6 +302,105 @@
       cursor: pointer;
     }
 
+    /* Submission Result Prompt Modal */
+    .result-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1050;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      animation: fadeInModal 0.18s ease-out;
+    }
+    .result-modal-card {
+      background: #fff;
+      border-radius: 20px;
+      max-width: 420px;
+      width: 100%;
+      padding: 26px 22px 22px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+      animation: popUpModal 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes fadeInModal {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes popUpModal {
+      from { opacity: 0; transform: scale(0.92) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .result-icon-circle {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      margin: 0 auto 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      font-weight: 800;
+    }
+    .result-icon-circle.ok {
+      background: #dcfce7;
+      color: var(--green);
+      border: 2px solid #86efac;
+    }
+    .result-icon-circle.err {
+      background: #fee2e2;
+      color: var(--red);
+      border: 2px solid #fca5a5;
+    }
+    .result-modal-title {
+      margin: 0 0 8px;
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+    .result-modal-title.ok { color: var(--green); }
+    .result-modal-title.err { color: var(--red); }
+    .result-modal-msg {
+      margin: 0 0 16px;
+      font-size: 14px;
+      color: var(--ink);
+      line-height: 1.5;
+      word-break: break-word;
+    }
+    .result-summary-box {
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      text-align: left;
+      font-size: 13px;
+      margin-bottom: 18px;
+    }
+    .result-summary-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 0;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .result-summary-row:last-child { border-bottom: 0; }
+    .result-summary-row span:first-child { color: var(--muted); font-weight: 600; }
+    .result-summary-row span:last-child { color: var(--ink); font-weight: 700; text-align: right; }
+    .result-modal-btn {
+      width: 100%;
+      min-height: 48px;
+      border: 0;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+    }
+    .result-modal-btn.ok { background: var(--green); }
+    .result-modal-btn.err { background: var(--red); }
+
     @media print {
       body * { visibility: hidden; }
       #printableQrArea, #printableQrArea * { visibility: visible; }
@@ -685,12 +784,76 @@
     </div>
   </div>
 
+  <!-- Attendance Submission Result Prompt Modal -->
+  <div id="submissionResultModal" class="result-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="resultModalTitle" onclick="if(event.target===this) closeSubmissionResultModal()">
+    <div class="result-modal-card">
+      <div id="resultModalIcon" class="result-icon-circle ok">✓</div>
+      <h3 id="resultModalTitle" class="result-modal-title ok">Time In Recorded!</h3>
+      <p id="resultModalMessage" class="result-modal-msg"></p>
+      <div id="resultSummaryBox" class="result-summary-box hidden"></div>
+      <button type="button" id="resultModalCloseBtn" class="result-modal-btn ok" onclick="closeSubmissionResultModal()">OK, Got It</button>
+    </div>
+  </div>
+
   <script>
     const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbz5I56zVUtPUkjfgfyiDIM6FXgUloaBN2KmCICK0sgIVJoyuoEsONJeHy8wHLDtPgzH/exec';
     const TRACKER_PUBLIC_URL = 'https://kingebreo-lab.github.io/attendance-tracker-final/';
 
     const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    function showSubmissionResultModal({ isSuccess, title, message, details }) {
+      const modal = document.getElementById('submissionResultModal');
+      const iconEl = document.getElementById('resultModalIcon');
+      const titleEl = document.getElementById('resultModalTitle');
+      const msgEl = document.getElementById('resultModalMessage');
+      const summaryEl = document.getElementById('resultSummaryBox');
+      const btnEl = document.getElementById('resultModalCloseBtn');
+
+      const stateClass = isSuccess ? 'ok' : 'err';
+      iconEl.className = 'result-icon-circle ' + stateClass;
+      iconEl.textContent = isSuccess ? '✓' : '✕';
+
+      titleEl.className = 'result-modal-title ' + stateClass;
+      titleEl.textContent = title;
+
+      msgEl.textContent = message;
+
+      summaryEl.innerHTML = '';
+      if (details && details.length) {
+        details.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'result-summary-row';
+          const labelSpan = document.createElement('span');
+          labelSpan.textContent = item.label;
+          const valSpan = document.createElement('span');
+          valSpan.textContent = item.value;
+          row.appendChild(labelSpan);
+          row.appendChild(valSpan);
+          summaryEl.appendChild(row);
+        });
+        summaryEl.classList.remove('hidden');
+      } else {
+        summaryEl.classList.add('hidden');
+      }
+
+      btnEl.className = 'result-modal-btn ' + stateClass;
+      btnEl.textContent = isSuccess ? 'Done' : 'Try Again';
+
+      modal.classList.remove('hidden');
+      btnEl.focus();
+    }
+
+    function closeSubmissionResultModal() {
+      document.getElementById('submissionResultModal').classList.add('hidden');
+    }
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        closeSubmissionResultModal();
+        closeQrModal();
+      }
+    });
 
     function renderQrInto(containerId, size) {
       const container = document.getElementById(containerId);
@@ -1530,24 +1693,39 @@
       const b = document.getElementById('submitBtn');
       b.disabled = true;
 
-      if (!document.getElementById('employeeName').value) {
-        notice('formNotice', 'Please enter a valid Employee ID first.', false);
+      const empIdVal = document.getElementById('employeeId').value.trim();
+      const empNameVal = document.getElementById('employeeName').value.trim();
+      const roleVal = document.getElementById('role').value;
+      const actionVal = document.getElementById('action').value;
+      const actionLabel = actionVal === 'IN' ? 'Time In' : 'Time Out';
+
+      const failSubmission = (errMsg) => {
+        notice('formNotice', errMsg, false);
+        showSubmissionResultModal({
+          isSuccess: false,
+          title: actionLabel + ' Failed',
+          message: errMsg,
+          details: empNameVal ? [
+            { label: 'Employee', value: empNameVal + ' (' + empIdVal + ')' },
+            { label: 'Activity', value: actionLabel }
+          ] : null
+        });
         b.disabled = false;
         b.textContent = 'Submit Attendance';
+      };
+
+      if (!empNameVal) {
+        failSubmission('Please enter a valid Employee ID first.');
         return;
       }
 
       if (!document.getElementById('privacyConsent').checked) {
-        notice('formNotice', 'Please check the Data Privacy Notice consent box before submitting.', false);
-        b.disabled = false;
-        b.textContent = 'Submit Attendance';
+        failSubmission('Please check the Data Privacy Notice consent box before submitting.');
         return;
       }
 
       if (!capturedSelfieData) {
-        notice('formNotice', 'Please capture a live selfie showing your face before submitting.', false);
-        b.disabled = false;
-        b.textContent = 'Submit Attendance';
+        failSubmission('Please capture a live selfie showing your face before submitting.');
         return;
       }
 
@@ -1555,10 +1733,7 @@
         b.textContent = 'Finishing selfie check...';
         const passed = await preVerifyPromise;
         if (!passed && preVerifyError) {
-          notice('formNotice', preVerifyError, false);
-          b.disabled = false;
-          b.textContent = 'Submit Attendance';
-          document.getElementById('formNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          failSubmission(preVerifyError);
           return;
         }
       }
@@ -1571,27 +1746,21 @@
         try {
           loc = await refreshLocation(false);
         } catch (err) {
-          notice('formNotice', err.message, false);
-          b.disabled = false;
-          b.textContent = 'Submit Attendance';
-          document.getElementById('formNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          failSubmission(err.message);
           return;
         }
       }
 
       if (!loc || !loc.inZone) {
-        notice('formNotice', 'Submission Blocked: You must be inside ' + ALLOWED_ZONE.label + ' to submit attendance.', false);
-        b.disabled = false;
-        b.textContent = 'Submit Attendance';
-        document.getElementById('formNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        failSubmission('Submission Blocked: You must be inside ' + ALLOWED_ZONE.label + ' to submit attendance.');
         return;
       }
 
       b.textContent = 'Saving Attendance...';
       const p = {
-        employeeId: document.getElementById('employeeId').value,
-        role: document.getElementById('role').value,
-        action: document.getElementById('action').value,
+        employeeId: empIdVal,
+        role: roleVal,
+        action: actionVal,
         remarks: document.getElementById('remarks').value,
         privacyConsent: document.getElementById('privacyConsent').checked,
         selfie: capturedSelfieData,
@@ -1600,16 +1769,28 @@
 
       try {
         const r = await runAppsScript('submitAttendance', [p], 2);
+        const nowStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
         notice('formNotice', r.message, true);
+        showSubmissionResultModal({
+          isSuccess: true,
+          title: actionLabel + ' Successful!',
+          message: r.message,
+          details: [
+            { label: 'Employee', value: empNameVal + ' (' + empIdVal + ')' },
+            { label: 'Activity', value: actionLabel },
+            { label: 'Role', value: roleVal },
+            { label: 'Recorded At', value: nowStr },
+            { label: 'Location', value: 'SM City Batangas (' + (loc.distance || 0) + 'm)' }
+          ]
+        });
         document.getElementById('action').value = r.status === 'IN' ? 'OUT' : 'IN';
         document.getElementById('remarks').value = '';
         retakeSelfie();
       } catch (err) {
-        notice('formNotice', friendlyErrorMessage(err), false);
+        failSubmission(friendlyErrorMessage(err));
       } finally {
         b.disabled = false;
         b.textContent = 'Submit Attendance';
-        document.getElementById('formNotice').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }
 
