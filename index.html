@@ -478,7 +478,7 @@
         <div class="grid">
           <div>
             <label for="employeeId">Employee ID *</label>
-            <input id="employeeId" required autocomplete="off" placeholder="e.g. 10022774" onblur="lookupEmployeeName()">
+            <input id="employeeId" required autocomplete="off" placeholder="e.g. 10022774" oninput="debouncedLookupEmployee()" onblur="lookupEmployeeName()">
             <p id="employeeLookupStatus" class="hint">Enter your Employee ID to display your registered name.</p>
           </div>
           <div>
@@ -975,6 +975,8 @@
     let usingNativeCamera = true;
     let allAdminResponses = [];
     let allAdminEmployees = [];
+    let lookupDebounceTimer = null;
+    let lastLookedUpId = '';
 
     function isTransientNetworkError(err) {
       const msg = (err && err.message) ? err.message : String(err || '');
@@ -1662,27 +1664,83 @@
       });
     }
 
-    function lookupEmployeeName() {
+    function debouncedLookupEmployee() {
+      clearTimeout(lookupDebounceTimer);
+      const id = document.getElementById('employeeId').value.trim();
+      if (!id) {
+        lastLookedUpId = '';
+        document.getElementById('employeeName').value = '';
+        document.getElementById('action').value = 'IN';
+        const s = document.getElementById('employeeLookupStatus');
+        s.textContent = 'Enter your Employee ID to display your registered name.';
+        s.style.color = '#64748b';
+        return;
+      }
+      lookupDebounceTimer = setTimeout(() => {
+        if (id.length >= 4 && id !== lastLookedUpId) {
+          lookupEmployeeName();
+        }
+      }, 450);
+    }
+
+    function lookupEmployeeName(forceRefresh = false) {
       const id = document.getElementById('employeeId').value.trim();
       const name = document.getElementById('employeeName');
+      const actionSelect = document.getElementById('action');
+      const roleSelect = document.getElementById('role');
       const s = document.getElementById('employeeLookupStatus');
+
+      if (!id) {
+        lastLookedUpId = '';
+        name.value = '';
+        actionSelect.value = 'IN';
+        s.textContent = 'Enter your Employee ID to display your registered name.';
+        s.style.color = '#64748b';
+        return;
+      }
+
+      if (!forceRefresh && id === lastLookedUpId && name.value) {
+        return;
+      }
+
+      lastLookedUpId = id;
       name.value = '';
-      if (!id) return;
-      s.textContent = 'Checking Employee ID...';
+      s.textContent = 'Checking Employee ID & today\'s log...';
       s.style.color = '#64748b';
 
       runAppsScript('lookupEmployee', [id], 2)
         .then(r => {
+          if (document.getElementById('employeeId').value.trim() !== id) return;
           if (r.found) {
             name.value = r.employeeName;
-            s.textContent = 'Employee verified: ' + r.employeeName;
-            s.style.color = '#166534';
+
+            if (r.todayStatus === 'IN') {
+              actionSelect.value = 'OUT';
+              if (r.todayRole) {
+                roleSelect.value = r.todayRole;
+              }
+              const inLabel = r.timeIn ? ' at ' + formatTime12(r.timeIn) : '';
+              s.textContent = 'Verified: ' + r.employeeName + ' • Timed in' + inLabel + ' (Auto-set to Time Out)';
+              s.style.color = '#166534';
+            } else if (r.todayStatus === 'OUT') {
+              actionSelect.value = 'IN';
+              const outLabel = r.timeOut ? ' at ' + formatTime12(r.timeOut) : '';
+              s.textContent = 'Verified: ' + r.employeeName + ' • Completed shift today' + outLabel + ' (Auto-set to Time In)';
+              s.style.color = '#92400e';
+            } else {
+              actionSelect.value = 'IN';
+              s.textContent = 'Verified: ' + r.employeeName + ' • No entry yet today (Auto-set to Time In)';
+              s.style.color = '#166534';
+            }
           } else {
+            lastLookedUpId = '';
+            actionSelect.value = 'IN';
             s.textContent = r.message;
             s.style.color = '#991b1b';
           }
         })
         .catch(e => {
+          lastLookedUpId = '';
           s.textContent = friendlyErrorMessage(e);
           s.style.color = '#991b1b';
         });
@@ -1783,7 +1841,15 @@
             { label: 'Location', value: 'SM City Batangas (' + (loc.distance || 0) + 'm)' }
           ]
         });
-        document.getElementById('action').value = r.status === 'IN' ? 'OUT' : 'IN';
+
+        const nextAction = r.status === 'IN' ? 'OUT' : 'IN';
+        document.getElementById('action').value = nextAction;
+        const s = document.getElementById('employeeLookupStatus');
+        s.textContent = nextAction === 'OUT'
+          ? 'Verified: ' + empNameVal + ' • Timed in at ' + nowStr + ' (Next entry auto-set to Time Out)'
+          : 'Verified: ' + empNameVal + ' • Timed out at ' + nowStr + ' (Next entry auto-set to Time In)';
+        s.style.color = nextAction === 'OUT' ? '#166534' : '#92400e';
+
         document.getElementById('remarks').value = '';
         retakeSelfie();
       } catch (err) {
